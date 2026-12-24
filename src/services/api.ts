@@ -5,6 +5,7 @@ import { createTraceId, logEvent, setLogContext } from "../utils/logger";
 
 const TOKEN_KEY = "social_auth_token";
 const CACHE_PREFIX = "circlefeed_offline_v1_";
+const REQUEST_TIMEOUT_MS = 65000; // Covers Render free-tier cold starts
 
 export type SessionExpiredHandler = () => void | Promise<void>;
 
@@ -164,6 +165,7 @@ export interface ApiRequestInit extends RequestInit {
   silentStatuses?: number[];
   action?: string;
   intent?: string;
+  timeoutMs?: number;
 }
 
 export class HttpApiError extends Error {
@@ -229,8 +231,26 @@ function isNetworkFailure(err: unknown): boolean {
     msg.includes("networkerror") ||
     msg.includes("connectexception") ||
     msg.includes("failed to connect") ||
-    msg.includes("timeout")
+    msg.includes("timeout") ||
+    msg.includes("aborted")
   );
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = REQUEST_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: init.signal ?? controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const memoryCache = new Map<string, unknown>();
@@ -351,7 +371,7 @@ export async function apiRequest<T>(
   path: string,
   init: ApiRequestInit = {}
 ): Promise<T> {
-  const { silentStatuses, action, intent, ...fetchInit } = init;
+  const { silentStatuses, action, intent, timeoutMs, ...fetchInit } = init;
   const method = fetchInit.method || "GET";
   const traceId = createTraceId("api");
   const startedAt = Date.now();
@@ -374,10 +394,11 @@ export async function apiRequest<T>(
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...fetchInit,
-      headers,
-    });
+    response = await fetchWithTimeout(
+      `${API_BASE_URL}${path}`,
+      { ...fetchInit, headers },
+      timeoutMs
+    );
   } catch (err) {
     logEvent(
       "warn",
@@ -486,15 +507,33 @@ export async function registerLocal(
     full_name: fullName,
   }).toString();
 
-  const response = await fetch(`${API_BASE_URL}/register/local`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      "X-Client-Platform": "mobile",
-      "X-Request-Id": traceId,
-    },
-    body: formBody,
-  });
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(`${API_BASE_URL}/register/local`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "X-Client-Platform": "mobile",
+        "X-Request-Id": traceId,
+      },
+      body: formBody,
+    });
+  } catch (err) {
+    logEvent(
+      "error",
+      "register_local_network_error",
+      { attempted_username: username },
+      {
+        traceId,
+        durationMs: Date.now() - startedAt,
+        action: "register_local",
+        intent: "Create new local user account",
+        outcome: "failed",
+        error: err,
+      }
+    );
+    throw err;
+  }
 
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
@@ -548,15 +587,34 @@ export async function loginLocal(username: string, password: string) {
   const startedAt = Date.now();
   const traceId = createTraceId("auth");
   const formBody = new URLSearchParams({ username, password }).toString();
-  const response = await fetch(`${API_BASE_URL}/login/local`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      "X-Client-Platform": "mobile",
-      "X-Request-Id": traceId,
-    },
-    body: formBody,
-  });
+
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(`${API_BASE_URL}/login/local`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "X-Client-Platform": "mobile",
+        "X-Request-Id": traceId,
+      },
+      body: formBody,
+    });
+  } catch (err) {
+    logEvent(
+      "error",
+      "login_local_network_error",
+      { attempted_username: username },
+      {
+        traceId,
+        durationMs: Date.now() - startedAt,
+        action: "login_local",
+        intent: "Sign in with local credentials",
+        outcome: "failed",
+        error: err,
+      }
+    );
+    throw err;
+  }
 
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
