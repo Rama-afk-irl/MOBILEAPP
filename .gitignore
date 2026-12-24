@@ -39,3 +39,14 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# local builds
+*.apk
+*.aab
+
+# plain env file
+.env
+# local builds & plain env
+*.apk
+*.aab
+.env

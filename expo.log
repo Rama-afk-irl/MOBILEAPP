@@ -1,0 +1,28 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261222125605
+Username: SPECTRE\HP
+RunAs User: SPECTRE\HP
+Configuration Name: 
+Machine: SPECTRE (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\HP\AppData\Local\Programs\Microsoft VS Code\5333c1dd67\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 15448
+PSVersion: 5.1.26100.10248
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.10248
+BuildVersion: 10.0.26100.10248
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is .\expo.log
+]633;D;0]633;A]633;P;Cwd=C:\x5cUsers\x5cHP\x5cOneDrive\x5cDocuments\x5cmobile app\x5cmobile;de46c1c2-1781-40a4-a3b5-31ea35424450PS C:\Users\HP\OneDrive\Documents\mobile app\mobile> ]633;B
+PS>npx expo start
+
+]633;D;0]633;A]633;P;Cwd=C:\x5cUsers\x5cHP\x5cOneDrive\x5cDocuments\x5cmobile app\x5cmobile;de46c1c2-1781-40a4-a3b5-31ea35424450PS C:\Users\HP\OneDrive\Documents\mobile app\mobile> ]633;B
+PS>Stop-Transcript
+**********************
+Windows PowerShell transcript end
+End time: 20261222125855
+**********************
