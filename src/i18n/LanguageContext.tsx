@@ -7,10 +7,14 @@ import React, {
   useState,
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as SecureStore from "expo-secure-store";
 import { API_BASE_URL } from "../config/api";
 
 const STORAGE_LANG_KEY = "circlefeed_mobile_lang_v1";
 const STORAGE_CACHE_PREFIX = "circlefeed_mobile_i18n_v1_";
+const TOKEN_KEY = "social_auth_token";
+const TRANSLATE_TIMEOUT_MS = 12000;
+const AUTH_BLOCK_COOLDOWN_MS = 60000;
 
 type TranslationMap = Record<string, string>;
 
@@ -33,6 +37,14 @@ function normalizeLang(raw: string | null | undefined): string {
   return clean || "en";
 }
 
+async function getBearerToken(): Promise<string | null> {
+  try {
+    return await SecureStore.getItemAsync(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<string>("en");
   const [cache, setCache] = useState<TranslationMap>({});
@@ -47,6 +59,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const pendingTextsRef = useRef<Set<string>>(new Set());
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightRef = useRef<Set<string>>(new Set());
+  const blockedUntilRef = useRef<number>(0);
 
   const persistCache = useCallback(async (lang: string, map: TranslationMap) => {
     if (lang === "en") return;
@@ -112,44 +125,75 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     const targetLang = languageRef.current;
     if (!targetLang || targetLang === "en") {
       pendingTextsRef.current.clear();
+      setTranslating(false);
       return;
     }
 
-    const batch = Array.from(pendingTextsRef.current).filter(
-      (str) =>
-        str.trim().length > 0 &&
-        !(str in cacheRef.current) &&
-        !inFlightRef.current.has(str)
-    );
+    if (Date.now() < blockedUntilRef.current) {
+      pendingTextsRef.current.clear();
+      setTranslating(false);
+      return;
+    }
+
+    const batch = Array.from(pendingTextsRef.current)
+      .filter(
+        (str) =>
+          str.trim().length > 0 &&
+          !(str in cacheRef.current) &&
+          !inFlightRef.current.has(str)
+      )
+      .slice(0, 50);
     pendingTextsRef.current.clear();
 
-    if (batch.length === 0) return;
+    if (batch.length === 0) {
+      if (inFlightRef.current.size === 0) {
+        setTranslating(false);
+      }
+      return;
+    }
 
     batch.forEach((item) => inFlightRef.current.add(item));
     setTranslating(true);
 
     try {
+      const token = await getBearerToken();
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "X-Client-Platform": "mobile",
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
       const endpoints = [
         `${API_BASE_URL}/api/translate`,
         `${API_BASE_URL}/api/translations/batch`,
       ];
 
       let translatedMap: TranslationMap | null = null;
+      let hitAuthOrRateBlock = false;
 
       for (const url of endpoints) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), TRANSLATE_TIMEOUT_MS);
         try {
           const res = await fetch(url, {
             method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Accept: "application/json",
-            },
+            headers,
+            signal: controller.signal,
             body: JSON.stringify({
+              source_lang: "en",
               target_lang: targetLang,
               target: targetLang,
               texts: batch,
             }),
           });
+
+          if (res.status === 401 || res.status === 403 || res.status === 429) {
+            hitAuthOrRateBlock = true;
+            continue;
+          }
 
           if (!res.ok) continue;
           const data = await res.json().catch(() => null);
@@ -182,7 +226,13 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
           }
         } catch {
           // Try next candidate endpoint
+        } finally {
+          clearTimeout(timer);
         }
+      }
+
+      if (hitAuthOrRateBlock && !translatedMap) {
+        blockedUntilRef.current = Date.now() + AUTH_BLOCK_COOLDOWN_MS;
       }
 
       if (translatedMap && languageRef.current === targetLang) {
@@ -206,7 +256,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     if (flushTimerRef.current) return;
     flushTimerRef.current = setTimeout(() => {
       flushQueue();
-    }, 45);
+    }, 60);
   }, [flushQueue]);
 
   useEffect(() => {
@@ -220,6 +270,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const setLanguage = useCallback(
     (nextRaw: string) => {
       const nextLang = normalizeLang(nextRaw);
+      blockedUntilRef.current = 0;
       setLanguageState(nextLang);
       languageRef.current = nextLang;
       AsyncStorage.setItem(STORAGE_LANG_KEY, nextLang).catch(() => {});
