@@ -224,15 +224,26 @@ function isNetworkFailure(err: unknown): boolean {
   if (err instanceof HttpApiError) return false;
   if (err instanceof TypeError) return true;
   const msg =
-    err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+    err instanceof Error
+      ? `${err.name} ${err.message}`.toLowerCase()
+      : String(err).toLowerCase();
   return (
     msg.includes("network request failed") ||
     msg.includes("failed to fetch") ||
+    msg.includes("fetch failed") ||
     msg.includes("networkerror") ||
+    msg.includes("unknownhostexception") ||
+    msg.includes("unable to resolve host") ||
+    msg.includes("no address associated with hostname") ||
+    msg.includes("enamenotfound") ||
+    msg.includes("eai_again") ||
+    msg.includes("enetdown") ||
+    msg.includes("ehostunreach") ||
     msg.includes("connectexception") ||
     msg.includes("failed to connect") ||
     msg.includes("timeout") ||
-    msg.includes("aborted")
+    msg.includes("aborted") ||
+    msg.includes("aborterror")
   );
 }
 

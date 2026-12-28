@@ -68,15 +68,24 @@ function isOfflineNetworkError(err: unknown): boolean {
     typeof err === "string"
       ? err.toLowerCase()
       : err instanceof Error
-        ? err.message.toLowerCase()
+        ? `${err.name} ${err.message}`.toLowerCase()
         : String(err).toLowerCase();
   return (
     msg.includes("network request failed") ||
     msg.includes("failed to fetch") ||
+    msg.includes("fetch failed") ||
     msg.includes("networkerror") ||
+    msg.includes("unknownhostexception") ||
+    msg.includes("unable to resolve host") ||
+    msg.includes("no address associated with hostname") ||
+    msg.includes("enamenotfound") ||
+    msg.includes("eai_again") ||
+    msg.includes("enetdown") ||
+    msg.includes("ehostunreach") ||
     msg.includes("connectexception") ||
     msg.includes("failed to connect") ||
-    msg.includes("timeout")
+    msg.includes("timeout") ||
+    msg.includes("aborterror")
   );
 }
 
@@ -530,7 +539,9 @@ export default function CircleFeedMobileScreen() {
         const msg = err instanceof Error ? err.message : "Failed to load posts";
         if (isOfflineNetworkError(err) || isOfflineNetworkError(msg)) {
           setIsOffline(true);
-          setPosts([]);
+          if (mode === "initial") {
+            setPosts([]);
+          }
           setHasNext(false);
           setError("");
         } else {
