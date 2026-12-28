@@ -17,13 +17,11 @@ import { router } from "expo-router";
 import {
   formatUtcTimestamp,
   isUnauthorizedError,
-  UserAvatar,
 } from "../src/components/SharedUi";
 import {
   ActivityLogItem,
   activityApi,
   CelebrationItem,
-  FriendPerson,
   setAuthToken,
   socialApi,
 } from "../src/services/api";
@@ -75,18 +73,11 @@ export default function SettingsScreen() {
   const [error, setError] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
 
-  // Requests, directory & celebrations
-  const [incomingRequests, setIncomingRequests] = useState<FriendPerson[]>([]);
   const [celebrations, setCelebrations] = useState<CelebrationItem[]>(
     Array.isArray(initialBoot?.notifications) ? initialBoot.notifications : []
   );
   const [celebrationsVisible, setCelebrationsVisible] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [directory, setDirectory] = useState<FriendPerson[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [busyIds, setBusyIds] = useState<Record<number, boolean>>({});
 
-  // Account activity log
   const [activityLogs, setActivityLogs] = useState<ActivityLogItem[]>(
     Array.isArray(initialActivity?.logs) ? initialActivity.logs : []
   );
@@ -179,24 +170,6 @@ export default function SettingsScreen() {
     [redirectToLogin]
   );
 
-  const loadSocialDashboard = useCallback(async (offlineMode = false) => {
-    try {
-      if (offlineMode) {
-        setIncomingRequests([]);
-        setDirectory([]);
-        return;
-      }
-      const [reqRes, dirRes] = await Promise.all([
-        socialApi.incomingRequests().catch(() => ({ results: [] })),
-        socialApi.searchPeople("").catch(() => ({ results: [] })),
-      ]);
-      setIncomingRequests(reqRes.results || []);
-      setDirectory(dirRes.results || []);
-    } catch {
-      // Non-critical fallback
-    }
-  }, []);
-
   const loadSettings = useCallback(async () => {
     setError("");
     try {
@@ -207,10 +180,9 @@ export default function SettingsScreen() {
       setCelebrations(
         Array.isArray(bootResult?.notifications) ? bootResult.notifications : []
       );
-      await Promise.all([
-        loadSocialDashboard(offline),
-        offline ? Promise.resolve() : loadActivity(0, false),
-      ]);
+      if (!offline) {
+        await loadActivity(0, false);
+      }
     } catch (err) {
       if (isUnauthorizedError(err)) {
         await redirectToLogin();
@@ -225,75 +197,11 @@ export default function SettingsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [loadActivity, loadSocialDashboard, redirectToLogin]);
+  }, [loadActivity, redirectToLogin]);
 
   useEffect(() => {
     void loadSettings();
   }, [loadSettings]);
-
-  async function handleSearchFriends() {
-    if (isOffline) return;
-    setSearching(true);
-    try {
-      const res = await socialApi.searchPeople(searchQuery.trim());
-      setDirectory(res.results || []);
-    } catch (err) {
-      if (isUnauthorizedError(err)) {
-        await redirectToLogin();
-        return;
-      }
-    } finally {
-      setSearching(false);
-    }
-  }
-
-  async function handleRespondRequest(
-    person: FriendPerson,
-    action: "accept" | "decline"
-  ) {
-    if (!person.request_id || busyIds[person.id] || isOffline) return;
-    setBusyIds((p) => ({ ...p, [person.id]: true }));
-    try {
-      if (action === "accept") {
-        await socialApi.acceptRequest(person.request_id);
-        setStatusMsg("Friend request accepted.");
-      } else {
-        await socialApi.declineRequest(person.request_id);
-        setStatusMsg("Friend request declined.");
-      }
-      await loadSocialDashboard(false);
-    } catch (err) {
-      if (isUnauthorizedError(err)) {
-        await redirectToLogin();
-        return;
-      }
-      setError(err instanceof Error ? err.message : "Request update failed");
-    } finally {
-      setBusyIds((p) => ({ ...p, [person.id]: false }));
-    }
-  }
-
-  async function handleSendRequest(targetId: number) {
-    if (busyIds[targetId] || isOffline) return;
-    setBusyIds((p) => ({ ...p, [targetId]: true }));
-    try {
-      await socialApi.sendRequest(targetId);
-      setStatusMsg("Friend request sent.");
-      setDirectory((prev) =>
-        prev.map((d) =>
-          d.id === targetId ? { ...d, relation: "outgoing_pending" } : d
-        )
-      );
-    } catch (err) {
-      if (isUnauthorizedError(err)) {
-        await redirectToLogin();
-        return;
-      }
-      setError(err instanceof Error ? err.message : "Could not send request");
-    } finally {
-      setBusyIds((p) => ({ ...p, [targetId]: false }));
-    }
-  }
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]}>
@@ -354,7 +262,7 @@ export default function SettingsScreen() {
         >
           <Text style={[styles.bannerText, { color: colors.amberText }]}>
             {t(
-              "Offline mode: viewing saved preferences. Connect to manage requests or view activity."
+              "Offline mode: viewing saved preferences. Connect to view account activity."
             )}
           </Text>
         </View>
@@ -667,235 +575,6 @@ export default function SettingsScreen() {
               )}
             </View>
           )}
-
-          {/* Incoming Friend Requests */}
-          {!isOffline && incomingRequests.length > 0 && (
-            <View
-              style={[
-                styles.card,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <Text style={[styles.cardTitle, { color: colors.text }]}>
-                {t("Incoming Friend Requests")} ({incomingRequests.length})
-              </Text>
-              {incomingRequests.map((req) => {
-                const busy = Boolean(busyIds[req.id]);
-                const label = req.full_name || req.username;
-                return (
-                  <View
-                    key={req.id}
-                    style={[
-                      styles.personRow,
-                      { borderBottomColor: colors.border },
-                    ]}
-                  >
-                    <TouchableOpacity
-                      style={styles.personMeta}
-                      onPress={() => router.push(`/user/${req.username}`)}
-                    >
-                      <UserAvatar
-                        avatarUrl={req.avatar_url}
-                        label={label}
-                        size={38}
-                      />
-                      <View style={{ flex: 1 }}>
-                        <Text
-                          style={[styles.personName, { color: colors.text }]}
-                        >
-                          {label}
-                        </Text>
-                        <Text
-                          style={[styles.metaText, { color: colors.muted }]}
-                        >
-                          @{req.username}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                    <View style={styles.rowActions}>
-                      <TouchableOpacity
-                        style={[
-                          styles.miniBtn,
-                          { backgroundColor: colors.accent },
-                        ]}
-                        disabled={busy}
-                        onPress={() => handleRespondRequest(req, "accept")}
-                      >
-                        <Text style={styles.miniBtnText}>{t("Accept")}</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[
-                          styles.miniBtn,
-                          { backgroundColor: colors.surfaceSubtle },
-                        ]}
-                        disabled={busy}
-                        onPress={() => handleRespondRequest(req, "decline")}
-                      >
-                        <Text
-                          style={[
-                            styles.miniBtnText,
-                            { color: colors.textSecondary },
-                          ]}
-                        >
-                          {t("Decline")}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          )}
-
-          {/* Find & Add Friends */}
-          {!isOffline && (
-            <View
-              style={[
-                styles.card,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <Text style={[styles.cardTitle, { color: colors.text }]}>
-                {t("Find & Add Friends")}
-              </Text>
-              <View style={styles.searchBar}>
-                <TextInput
-                  style={[
-                    styles.input,
-                    {
-                      flex: 1,
-                      backgroundColor: colors.surfaceSubtle,
-                      borderColor: colors.border,
-                      color: colors.text,
-                    },
-                  ]}
-                  value={searchQuery}
-                  onChangeText={setSearchQuery}
-                  placeholder={t("Search by username or name...")}
-                  placeholderTextColor={colors.muted}
-                  onSubmitEditing={handleSearchFriends}
-                />
-                <TouchableOpacity
-                  style={[
-                    styles.miniBtn,
-                    { backgroundColor: colors.accent, height: 40 },
-                  ]}
-                  onPress={handleSearchFriends}
-                  disabled={searching}
-                >
-                  <Text style={styles.miniBtnText}>
-                    {searching ? "..." : t("Search")}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {directory.length === 0 ? (
-                <Text style={[styles.metaText, { color: colors.muted }]}>
-                  {t("No matching people found.")}
-                </Text>
-              ) : (
-                directory.map((person) => {
-                  const busy = Boolean(busyIds[person.id]);
-                  const label = person.full_name || person.username;
-                  return (
-                    <View
-                      key={person.id}
-                      style={[
-                        styles.personRow,
-                        { borderBottomColor: colors.border },
-                      ]}
-                    >
-                      <TouchableOpacity
-                        style={styles.personMeta}
-                        onPress={() => router.push(`/user/${person.username}`)}
-                      >
-                        <UserAvatar
-                          avatarUrl={person.avatar_url}
-                          label={label}
-                          size={36}
-                        />
-                        <View style={{ flex: 1 }}>
-                          <Text
-                            style={[styles.personName, { color: colors.text }]}
-                          >
-                            {label}
-                          </Text>
-                          <Text
-                            style={[styles.metaText, { color: colors.muted }]}
-                          >
-                            @{person.username}
-                            {person.city ? ` · ${person.city}` : ""}
-                          </Text>
-                        </View>
-                      </TouchableOpacity>
-
-                      {person.relation === "friends" ? (
-                        <TouchableOpacity
-                          style={[
-                            styles.miniBtn,
-                            { backgroundColor: colors.surfaceSubtle },
-                          ]}
-                          onPress={() =>
-                            router.push(`/user/${person.username}`)
-                          }
-                        >
-                          <Text
-                            style={[
-                              styles.miniBtnText,
-                              { color: colors.textSecondary },
-                            ]}
-                          >
-                            {t("Friends")}
-                          </Text>
-                        </TouchableOpacity>
-                      ) : person.relation === "outgoing_pending" ? (
-                        <View
-                          style={[
-                            styles.miniBtn,
-                            { backgroundColor: colors.surfaceSubtle },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.miniBtnText,
-                              { color: colors.muted },
-                            ]}
-                          >
-                            {t("Sent")}
-                          </Text>
-                        </View>
-                      ) : person.relation === "incoming_pending" &&
-                        person.request_id ? (
-                        <TouchableOpacity
-                          style={[
-                            styles.miniBtn,
-                            { backgroundColor: colors.accent },
-                          ]}
-                          disabled={busy}
-                          onPress={() => handleRespondRequest(person, "accept")}
-                        >
-                          <Text style={styles.miniBtnText}>{t("Accept")}</Text>
-                        </TouchableOpacity>
-                      ) : (
-                        <TouchableOpacity
-                          style={[
-                            styles.miniBtn,
-                            { backgroundColor: colors.accent },
-                          ]}
-                          disabled={busy}
-                          onPress={() => handleSendRequest(person.id)}
-                        >
-                          <Text style={styles.miniBtnText}>
-                            {busy ? "..." : t("Add Friend")}
-                          </Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  );
-                })
-              )}
-            </View>
-          )}
         </ScrollView>
       )}
 
@@ -1091,11 +770,6 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     fontSize: 14,
   },
-  searchBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
   personRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1117,14 +791,7 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: "500",
   },
-  personMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    flex: 1,
-  },
   personName: { fontSize: 14, fontWeight: "600" },
-  rowActions: { flexDirection: "row", alignItems: "center", gap: 6 },
   miniBtn: {
     height: 30,
     paddingHorizontal: 12,

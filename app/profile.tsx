@@ -384,17 +384,7 @@ export default function ProfileScreen() {
           {t("Profile")}
         </Text>
 
-        <TouchableOpacity
-          style={[
-            styles.pillBtn,
-            { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
-          ]}
-          onPress={() => router.push("/settings")}
-        >
-          <Text style={[styles.pillBtnText, { color: colors.text }]}>
-            ⚙️ {t("Settings")}
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.headerSpacer} />
       </View>
 
       {isOffline ? (
@@ -989,6 +979,9 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 16,
     fontWeight: "700",
+  },
+  headerSpacer: {
+    width: 68,
   },
   pillBtn: {
     height: 32,
