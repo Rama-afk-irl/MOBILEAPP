@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { View } from "react-native";
 import { Stack, usePathname } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -26,7 +27,7 @@ function ThemedRootStack() {
   }, [pathname]);
 
   return (
-    <>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style={mode === "dark" ? "light" : "dark"} />
       <Stack
         screenOptions={{
@@ -34,7 +35,7 @@ function ThemedRootStack() {
           contentStyle: { backgroundColor: colors.bg },
         }}
       />
-    </>
+    </View>
   );
 }
 

@@ -8,14 +8,13 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
@@ -201,6 +200,7 @@ function normalizeNotification(
 export default function CircleFeedMobileScreen() {
   const { colors } = useAppTheme();
   const { t } = useLanguage();
+  const insets = useSafeAreaInsets();
 
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const currentUserRef = useRef<CurrentUser | null>(null);
@@ -2344,7 +2344,10 @@ export default function CircleFeedMobileScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]}>
+    <SafeAreaView
+      edges={["top", "left", "right"]}
+      style={[styles.safeArea, { backgroundColor: colors.bg }]}
+    >
       <View
         style={[
           styles.topBar,
@@ -3174,6 +3177,7 @@ export default function CircleFeedMobileScreen() {
               {
                 backgroundColor: colors.surface,
                 borderRightColor: colors.border,
+                paddingTop: Platform.OS === "android" ? insets.top + 14 : 52,
               },
             ]}
           >
@@ -3430,7 +3434,6 @@ export default function CircleFeedMobileScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    paddingTop: Platform.OS === "android" ? StatusBar.currentHeight ?? 0 : 0,
   },
   topBar: {
     flexDirection: "row",
@@ -3473,7 +3476,6 @@ const styles = StyleSheet.create({
     width: 268,
     height: "100%",
     borderRightWidth: 1,
-    paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight ?? 0) + 14 : 52,
     paddingHorizontal: 14,
     gap: 6,
   },
