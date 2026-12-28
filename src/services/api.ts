@@ -180,6 +180,10 @@ export function isUnauthorizedError(err: unknown): boolean {
   return err instanceof HttpApiError && err.status === 401;
 }
 
+export function isTransientHttpStatus(status: number): boolean {
+  return status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 529);
+}
+
 export interface NotificationActor {
   id: number;
   username: string;
@@ -221,7 +225,9 @@ export type UnifiedNotificationEntry =
     };
 
 function isNetworkFailure(err: unknown): boolean {
-  if (err instanceof HttpApiError) return false;
+  if (err instanceof HttpApiError) {
+    return isTransientHttpStatus(err.status);
+  }
   if (err instanceof TypeError) return true;
   const msg =
     err instanceof Error
@@ -368,14 +374,42 @@ async function handleUnauthorizedSession(): Promise<void> {
   }
 }
 
-function parseErrorMessage(rawText: string, fallback: string): string {
-  if (!rawText) return fallback;
-  try {
-    const parsed = JSON.parse(rawText) as { detail?: string; message?: string };
-    return parsed.detail || parsed.message || fallback;
-  } catch {
-    return rawText;
+function parseErrorMessage(
+  rawText: string,
+  fallback: string,
+  status?: number
+): string {
+  if (status !== undefined && isTransientHttpStatus(status)) {
+    return "Server is updating or waking up. Pull to refresh in a moment.";
   }
+  if (!rawText) return fallback;
+  const trimmed = rawText.trim();
+  try {
+    const parsed = JSON.parse(trimmed) as { detail?: string; message?: string };
+    const msg = parsed.detail || parsed.message;
+    if (msg) {
+      const looksLikeHtmlMsg =
+        msg.startsWith("<!DOCTYPE") ||
+        msg.startsWith("<html") ||
+        /<\/?[a-z][\s\S]*>/i.test(msg);
+      if (!looksLikeHtmlMsg) {
+        return msg.length > 200 ? `${msg.slice(0, 200)}…` : msg;
+      }
+    }
+  } catch {
+    // Non-JSON response
+  }
+
+  const looksLikeHtml =
+    trimmed.startsWith("<!DOCTYPE") ||
+    trimmed.startsWith("<html") ||
+    /<\/?[a-z][\s\S]*>/i.test(trimmed);
+
+  if (looksLikeHtml) {
+    return fallback;
+  }
+
+  return trimmed.length > 200 ? `${trimmed.slice(0, 200)}…` : trimmed;
 }
 
 export async function apiRequest<T>(
@@ -431,7 +465,8 @@ export async function apiRequest<T>(
     const errorText = await response.text().catch(() => "");
     const message = parseErrorMessage(
       errorText,
-      response.statusText || `Request failed (${response.status})`
+      response.statusText || `Request failed (${response.status})`,
+      response.status
     );
     const httpErr = new HttpApiError(response.status, message);
 
@@ -550,7 +585,8 @@ export async function registerLocal(
     const detail = await response.text().catch(() => "");
     const message = parseErrorMessage(
       detail,
-      `Registration failed (${response.status})`
+      `Registration failed (${response.status})`,
+      response.status
     );
     const httpErr = new HttpApiError(response.status, message);
     logEvent(
@@ -629,7 +665,11 @@ export async function loginLocal(username: string, password: string) {
 
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
-    const message = parseErrorMessage(detail, `Login failed (${response.status})`);
+    const message = parseErrorMessage(
+      detail,
+      `Login failed (${response.status})`,
+      response.status
+    );
     const httpErr = new HttpApiError(response.status, message);
     logEvent(
       "error",
@@ -807,7 +847,7 @@ export const socialApi = {
           return { ...cached, _offline: true };
         }
         throw new Error(
-          "You are offline and no saved profile data is available."
+          "Server is updating or offline, and no saved profile data is available."
         );
       }
       throw err;
@@ -897,7 +937,7 @@ export const socialApi = {
           return { ...cached, _offline: true };
         }
         throw new Error(
-          "You are offline and no saved friends list is available."
+          "Server is updating or offline, and no saved friends list is available."
         );
       }
       throw err;
@@ -948,7 +988,7 @@ export const socialApi = {
           return { ...cached, _offline: true };
         }
         throw new Error(
-          `You are offline and ${username}'s details haven't been cached yet.`
+          `Server is updating or offline, and ${username}'s details haven't been cached yet.`
         );
       }
       throw err;
