@@ -65,6 +65,7 @@ export function PrivateMessagesModal({
   const [statusNote, setStatusNote] = useState("");
 
   const listRef = useRef<FlatList<DirectMessageItem> | null>(null);
+  const prevMsgCountRef = useRef(0);
   const lastHandledWsTsRef = useRef<number | null>(null);
   const flushedForOnlineSessionRef = useRef(false);
   const selectedUsernameRef = useRef<string | null>(selectedUsername);
@@ -151,6 +152,30 @@ export function PrivateMessagesModal({
     },
     [currentUserId, isOffline, loadThreads, t]
   );
+
+  // Reset scroll tracker when switching threads or closing the modal
+  useEffect(() => {
+    if (!open || !selectedUsername) {
+      prevMsgCountRef.current = 0;
+    }
+  }, [open, selectedUsername]);
+
+  // Jump to latest message on open, then smooth-scroll on new incoming messages
+  useEffect(() => {
+    if (!open || !selectedUsername || loadingConvo) return;
+    if (messages.length === 0) return;
+
+    const isInitialLoad = prevMsgCountRef.current === 0;
+    const grew = messages.length > prevMsgCountRef.current;
+    prevMsgCountRef.current = messages.length;
+
+    if (!isInitialLoad && !grew) return;
+
+    const frame = requestAnimationFrame(() => {
+      listRef.current?.scrollToEnd({ animated: !isInitialLoad });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, selectedUsername, loadingConvo, messages.length]);
 
   // Flush offline outbox at most once per online open session
   useEffect(() => {
@@ -493,6 +518,11 @@ export function PrivateMessagesModal({
                   }
                   contentContainerStyle={styles.msgList}
                   keyboardShouldPersistTaps="handled"
+                  onContentSizeChange={() => {
+                    if (prevMsgCountRef.current <= 1 && messages.length > 0) {
+                      listRef.current?.scrollToEnd({ animated: false });
+                    }
+                  }}
                   ListEmptyComponent={
                     <Text style={[styles.emptyText, { color: colors.muted }]}>
                       {isOffline
