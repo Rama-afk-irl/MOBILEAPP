@@ -7,6 +7,7 @@ import { ThemeProvider, useAppTheme } from "../src/theme/ThemeContext";
 import { LanguageProvider } from "../src/i18n/LanguageContext";
 import { getAuthToken, socialApi } from "../src/services/api";
 import { CircleFeedLockGate } from "../src/components/CircleFeedLockGate";
+import { ForceUpdateGate } from "../src/components/ForceUpdateGate";
 import {
   initTelemetry,
   setLogAuthProvider,
@@ -34,12 +35,14 @@ function ThemedRootStack() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style={mode === "dark" ? "light" : "dark"} />
       <CircleFeedLockGate userId={currentUserId} refreshKey={lockRefreshKey}>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: colors.bg },
-          }}
-        />
+        <ForceUpdateGate>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: colors.bg },
+            }}
+          />
+        </ForceUpdateGate>
       </CircleFeedLockGate>
     </View>
   );
