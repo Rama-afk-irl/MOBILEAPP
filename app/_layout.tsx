@@ -16,7 +16,7 @@ import {
 function ThemedRootStack() {
   const { mode, colors } = useAppTheme();
   const pathname = usePathname();
-  const [lockRefreshKey, setLockRefreshKey] = useState(0);
+  const [lockRefreshKey] = useState(0);
 
   const currentUserId = socialApi.getCachedBootstrapSync()?.user?.id ?? null;
 
@@ -28,8 +28,6 @@ function ThemedRootStack() {
 
   useEffect(() => {
     setLogContext({ route: pathname || "/" });
-    // Re-check lock preference when returning from Settings or Login
-    setLockRefreshKey((prev) => prev + 1);
   }, [pathname]);
 
   return (

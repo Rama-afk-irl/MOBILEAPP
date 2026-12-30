@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as LocalAuthentication from "expo-local-authentication";
 
+const DEVICE_LOCK_KEY = "circlefeed_rn_biometric_lock:v1:device_default";
 const keyForUser = (userId: number | string | null) =>
   `circlefeed_rn_biometric_lock:v1:${userId ?? "guest"}`;
 
@@ -24,8 +25,12 @@ export async function getBiometricCapability() {
 export async function isAppBiometricLockEnabled(
   userId: number | string | null
 ): Promise<boolean> {
-  const raw = await AsyncStorage.getItem(keyForUser(userId));
-  return raw === "true";
+  if (userId != null) {
+    const raw = await AsyncStorage.getItem(keyForUser(userId));
+    return raw === "true";
+  }
+  const fallback = await AsyncStorage.getItem(DEVICE_LOCK_KEY);
+  return fallback === "true";
 }
 
 export async function setAppBiometricLockEnabled(
@@ -33,7 +38,10 @@ export async function setAppBiometricLockEnabled(
   enabled: boolean
 ): Promise<{ ok: boolean; reason?: string }> {
   if (!enabled) {
-    await AsyncStorage.setItem(keyForUser(userId), "false");
+    await AsyncStorage.multiSet([
+      [keyForUser(userId), "false"],
+      [DEVICE_LOCK_KEY, "false"],
+    ]);
     return { ok: true };
   }
 
@@ -59,7 +67,10 @@ export async function setAppBiometricLockEnabled(
     return { ok: false, reason: "Fingerprint verification was cancelled." };
   }
 
-  await AsyncStorage.setItem(keyForUser(userId), "true");
+  await AsyncStorage.multiSet([
+    [keyForUser(userId), "true"],
+    [DEVICE_LOCK_KEY, "true"],
+  ]);
   return { ok: true };
 }
 
