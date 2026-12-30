@@ -28,6 +28,7 @@ import {
 import { ThemeTogglePill, useAppTheme } from "../src/theme/ThemeContext";
 import { useLanguage } from "../src/i18n/LanguageContext";
 import LoggedInDevicesCard from "../src/components/LoggedInDevicesCard";
+import { FingerprintLockSettingRow } from "../src/components/FingerprintLockSettingRow";
 
 const LANGUAGE_PRESETS: Array<{ code: string; label: string }> = [
   { code: "en", label: "English" },
@@ -69,6 +70,9 @@ export default function SettingsScreen() {
   const initialBoot = socialApi.getCachedBootstrapSync();
   const initialActivity = activityApi.getCachedSync();
 
+  const [currentUserId, setCurrentUserId] = useState<number | null>(
+    initialBoot?.user?.id ?? null
+  );
   const [loading, setLoading] = useState(!initialBoot?.user);
   const [error, setError] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
@@ -177,6 +181,9 @@ export default function SettingsScreen() {
       const offline = Boolean(bootResult?._offline);
       setIsOffline(offline);
       setError("");
+      if (bootResult?.user?.id != null) {
+        setCurrentUserId(bootResult.user.id);
+      }
       setCelebrations(
         Array.isArray(bootResult?.notifications) ? bootResult.notifications : []
       );
@@ -443,6 +450,19 @@ export default function SettingsScreen() {
                 </View>
               )}
             </View>
+          </View>
+
+          {/* App Security / Fingerprint Lock */}
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.cardTitle, { color: colors.text }]}>
+              {t("Security")}
+            </Text>
+            <FingerprintLockSettingRow userId={currentUserId} />
           </View>
 
           {/* Logged-In Devices / Active Sessions */}
